@@ -62,3 +62,13 @@ def test_history_store_recovers_from_invalid_json_and_clears(tmp_path: Path):
     store.add_result(make_result("https://example.com"))
     store.clear()
     assert store.list_entries() == []
+
+
+def test_history_ids_are_unique_even_in_one_clock_tick(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.time_ns", lambda: 123)
+    store = HistoryStore(tmp_path / "history.json")
+    first = store.add_result(make_result("https://example.com/a"))
+    second = store.add_result(make_result("https://example.com/b"))
+    assert first["id"] != second["id"]
+    assert store.delete(first["id"])
+    assert store.list_entries() == [second]

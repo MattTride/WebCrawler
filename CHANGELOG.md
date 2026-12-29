@@ -2,7 +2,7 @@
 
 All notable changes to Crawl Studio are documented in this file.
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-29
 
 ### Added
 
@@ -19,7 +19,10 @@ All notable changes to Crawl Studio are documented in this file.
 
 - Rebuilt the interface around a compact command bar, metric strip, content workspace, and dark navigation rail.
 - Improved error messages, task status visibility, and report content.
-- Expanded release packages with SHA-256 checksum files.
+- Give simultaneous history records independent IDs so deleting one keeps the others.
+- Preserve existing files on interrupted transfers and prevent batch name collisions.
+- Restrict active HTML report links to HTTP(S) and protect spreadsheet-bound CSV text.
+- Test packaged applications before publishing both ZIPs and their SHA-256 checksums together.
 
 ## [1.0.0] - 2026-05-30
 

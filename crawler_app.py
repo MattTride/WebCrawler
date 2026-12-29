@@ -5,6 +5,7 @@ import io
 import json
 import queue
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -1051,6 +1052,15 @@ class CrawlerApp(tk.Frame):
 
 def main():
     root = tk.Tk()
+    if sys.argv[1:] == ["--smoke-test"]:
+        root.withdraw()
+        with tempfile.TemporaryDirectory() as directory:
+            app = CrawlerApp(root, history_path=Path(directory) / "history.json")
+            root.update()
+            if "页面情报" not in app.pages or not app.respect_robots.get():
+                raise RuntimeError("Desktop initialization failed")
+            root.destroy()
+        return
     CrawlerApp(root)
     root.mainloop()
 

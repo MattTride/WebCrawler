@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-import time
+from uuid import uuid4
 from pathlib import Path
 
 from crawler_core import CrawlResult
@@ -35,7 +35,7 @@ class HistoryStore:
 
     def add_result(self, result: CrawlResult) -> dict[str, object]:
         entry = {
-            "id": str(time.time_ns()),
+            "id": uuid4().hex,
             "title": result.title,
             "requested_url": result.requested_url,
             "final_url": result.final_url,

@@ -7,24 +7,23 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-## 源码版更新
+## [v2.0.0 更新](https://github.com/MattTride/WebCrawler/releases/tag/v2.0.0)
 
 - 下载先写入临时文件。网络中断或接收字节数与服务器声明不符时，保留原文件。批量任务遇到其他程序刚创建的同名文件会跳过并报告冲突。
 - CSV 会给可能被电子表格识别为公式的文本加上单引号。需要原始值时请选择 JSON。
 - HTML 报告仅激活 HTTP 和 HTTPS 链接。查看报告时，远程图片可能向原站发出请求。离线归档可选 JSON。
-
-以下安装包对应已发布的版本。要使用上述改进，请按[快速开始](#快速开始)从源码运行。
 
 ## 下载桌面版
 
 [![Download for macOS](https://img.shields.io/badge/Download-macOS-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/MattTride/WebCrawler/releases/latest/download/WebCrawler-macOS.zip)
 [![Download for Windows](https://img.shields.io/badge/Download-Windows-0067b8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/MattTride/WebCrawler/releases/latest/download/WebCrawler-Windows.zip)
 
-- **macOS**：解压后把 `WebCrawler.app` 拖入“应用程序”，右键应用并选择“打开”。
-- **Windows**：解压后运行 `WebCrawler.exe`。若 SmartScreen 提示未知发布者，选择“更多信息”后再决定是否运行。
-- **源码运行**：适合开发者，也可在 macOS 双击 `run_crawler.command`。
+| 平台 | 启动方式 | 校验 |
+| --- | --- | --- |
+| Windows x64 | 解压后运行 `WebCrawler.exe` | [SHA-256](https://github.com/MattTride/WebCrawler/releases/latest/download/WebCrawler-Windows.zip.sha256) |
+| macOS Apple Silicon | 解压后打开 `WebCrawler.app` | [SHA-256](https://github.com/MattTride/WebCrawler/releases/latest/download/WebCrawler-macOS.zip.sha256) |
 
-安装包由 GitHub Actions 在 `v*` 标签发布时分别在 macOS 和 Windows 环境中构建。每个压缩包旁会附带 `.sha256` 校验文件。
+两个安装包均内置 Python，未经开发者证书签名。若系统阻止运行，可按[快速开始](#快速开始)从源码启动。GitHub Actions 在两个平台分别构建并启动测试，均通过后再一起发布。
 
 ## 核心能力
 
@@ -148,16 +147,17 @@ JSON 中除基础字段外，还包含以下分析结果：
 }
 ```
 
-## macOS 无法打开时
+## 核对下载文件
 
-本项目的公开构建目前未使用 Apple Developer ID 签名，因此 Gatekeeper 可能阻止第一次启动。
+在下载目录中运行与平台对应的命令，将输出的 SHA-256 与上表中的校验文件进行比对。若不一致，请勿运行。
 
-1. 确认已经完整解压 ZIP，不要直接在压缩包预览中运行。
-2. 右键 `WebCrawler.app`，选择“打开”，再在系统对话框中确认。
-3. 仍被拦截时，打开“系统设置 > 隐私与安全性”，在安全提示旁选择“仍要打开”。
-4. 也可以从源码运行 `python crawler_app.py`，用来区分 Gatekeeper 与程序本身的问题。
+```powershell
+Get-FileHash .\WebCrawler-Windows.zip -Algorithm SHA256
+```
 
-请只运行从本仓库 Release 下载并核对过 SHA-256 的安装包。
+```sh
+shasum -a 256 WebCrawler-macOS.zip
+```
 
 ## 抓取范围与限制
 
