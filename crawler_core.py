@@ -9,7 +9,9 @@ import csv
 import html as html_lib
 import io
 import re
+import shutil
 import time
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -95,7 +97,12 @@ def safe_filename_from_url(url: str, fallback: str = "media") -> str:
         name = fallback
     if "." not in name and looks_like_video(url):
         name += url_suffix(url)
-    return name[:120]
+    if re.fullmatch(r"CON|PRN|AUX|NUL|(?:COM|LPT)[1-9]", name.partition(".")[0].rstrip(), re.I):
+        name = "_" + name
+    suffix = Path(name).suffix
+    if len(name) > 120 and 0 < len(suffix) < 20:
+        return name[:120 - len(suffix)] + suffix
+    return name[:120].rstrip(" .")
 
 
 def available_download_path(directory: Path, filename: str, reserved: set[Path] | None = None) -> Path:
@@ -202,11 +209,22 @@ def result_to_markdown(result: CrawlResult) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _csv_cell(value):
+    """Keep text from a page literal when a spreadsheet opens the CSV."""
+    if isinstance(value, str) and value.lstrip().lstrip("\ufeff").lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 def result_to_csv(result: CrawlResult) -> str:
     """Render page metadata and discovered resources as a flat CSV manifest."""
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(["category", "index", "label", "url_or_value", "details"])
+
+    def write_row(values):
+        writer.writerow(_csv_cell(value) for value in values)
+
+    write_row(["category", "index", "label", "url_or_value", "details"])
     summary = [
         ("title", result.title),
         ("description", result.description),
@@ -217,20 +235,33 @@ def result_to_csv(result: CrawlResult) -> str:
         ("seo_score", result.seo_report.get("score", 0)),
     ]
     for index, (label, value) in enumerate(summary, 1):
-        writer.writerow(["summary", index, label, value, ""])
+        write_row(["summary", index, label, value, ""])
     for index, item in enumerate(result.links, 1):
-        writer.writerow(["link", index, item.get("text", ""), item.get("url", ""), ""])
+        write_row(["link", index, item.get("text", ""), item.get("url", ""), ""])
     for index, item in enumerate(result.images, 1):
-        writer.writerow(["image", index, item.get("alt", ""), item.get("src", ""), ""])
+        write_row(["image", index, item.get("alt", ""), item.get("src", ""), ""])
     for index, item in enumerate(result.videos, 1):
-        writer.writerow(["video", index, item.get("text", ""), item.get("url", ""), ""])
+        write_row(["video", index, item.get("text", ""), item.get("url", ""), ""])
     for index, item in enumerate(result.forms, 1):
         details = f"method={item.get('method', 'GET')}; inputs={item.get('inputs', 0)}; passwords={item.get('password_fields', 0)}"
-        writer.writerow(["form", index, f"Form {index}", item.get("action", ""), details])
+        write_row(["form", index, f"Form {index}", item.get("action", ""), details])
     for kind, values in result.resources.items():
         for index, value in enumerate(values, 1):
-            writer.writerow([kind.rstrip("s"), index, kind, value, ""])
+            write_row([kind.rstrip("s"), index, kind, value, ""])
     return output.getvalue()
+
+
+def _web_url(value: str) -> bool:
+    try:
+        url = urllib.parse.urlsplit(value)
+        return url.scheme in {"http", "https"} and bool(url.hostname)
+    except ValueError:
+        return False
+
+
+def _report_link(url: str) -> str:
+    text = html_lib.escape(url or "", quote=True)
+    return f'<a href="{text}">{text}</a>' if _web_url(url) else text
 
 
 def result_to_html(result: CrawlResult) -> str:
@@ -243,15 +274,19 @@ def result_to_html(result: CrawlResult) -> str:
         for item in result.headings
     ) or '<tr><td colspan="2">未发现标题结构</td></tr>'
     link_rows = "".join(
-        f'<tr><td>{esc(item.get("text"))}</td><td><a href="{esc(item.get("url"))}">{esc(item.get("url"))}</a></td></tr>'
+        f'<tr><td>{esc(item.get("text"))}</td><td>{_report_link(item.get("url", ""))}</td></tr>'
         for item in result.links
     ) or '<tr><td colspan="2">未发现链接</td></tr>'
-    media_cards = "".join(
-        f'<article class="media"><img loading="lazy" src="{esc(item.get("src"))}" alt="{esc(item.get("alt"))}"><strong>{esc(item.get("alt") or "图片")}</strong><a href="{esc(item.get("src"))}">{esc(item.get("src"))}</a></article>'
-        for item in result.images
-    )
+    def image_card(item):
+        src = item.get("src", "")
+        alt = esc(item.get("alt"))
+        preview = (f'<img loading="lazy" referrerpolicy="no-referrer" src="{esc(src)}" alt="{alt}">'
+                   if _web_url(src) else "")
+        return f'<article class="media">{preview}<strong>{alt or "图片"}</strong>{_report_link(src)}</article>'
+
+    media_cards = "".join(image_card(item) for item in result.images)
     media_cards += "".join(
-        f'<article class="media video"><strong>{esc(item.get("text") or "视频")}</strong><a href="{esc(item.get("url"))}">{esc(item.get("url"))}</a></article>'
+        f'<article class="media video"><strong>{esc(item.get("text") or "视频")}</strong>{_report_link(item.get("url", ""))}</article>'
         for item in result.videos
     )
     if not media_cards:
@@ -266,6 +301,8 @@ def result_to_html(result: CrawlResult) -> str:
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(result.title)} - Crawl Studio</title>
 <style>
@@ -689,24 +726,49 @@ def fetch_raw_response(url: str, respect_robots: bool = True, max_body_chars: in
     return "\n".join(lines) + clipped + "\n"
 
 
-def download_file(url: str, path: Path) -> int:
-    req = urllib.request.Request(url, headers={
-        "User-Agent": USER_AGENT,
-        "Accept": "*/*",
-    })
+def download_file(url: str, path: Path, *, overwrite: bool = True) -> int:
+    """Publish only a complete download. Batch jobs must never replace a new file."""
+    if not _web_url(url):
+        raise ValueError("仅支持 HTTP 和 HTTPS 媒体地址。")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
     written = 0
     with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as resp:
-        with path.open("wb") as file:
-            while True:
-                chunk = resp.read(128 * 1024)
-                if not chunk:
-                    break
-                file.write(chunk)
-                written += len(chunk)
+        length = resp.headers.get("Content-Length")
+        file = tempfile.NamedTemporaryFile(dir=path.parent, suffix=".part", delete=False)
+        temp = Path(file.name)
+        try:
+            with file:
+                while chunk := resp.read(128 * 1024):
+                    file.write(chunk)
+                    written += len(chunk)
+            if length is not None and written != int(length):
+                raise OSError(f"下载不完整，预期 {length} 字节，收到 {written} 字节。")
+            if overwrite:
+                temp.replace(path)
+            else:
+                # Creating the destination link fails atomically if another job won the name.
+                try:
+                    path.hardlink_to(temp)
+                except FileExistsError:
+                    raise
+                except OSError:
+                    # FAT/exFAT and some network shares do not support hard links.
+                    with temp.open("rb") as source, path.open("xb") as destination:
+                        try:
+                            shutil.copyfileobj(source, destination)
+                            destination.flush()
+                        except OSError:
+                            destination.close()
+                            path.unlink(missing_ok=True)
+                            raise
+        finally:
+            temp.unlink(missing_ok=True)
     return written
 
 
 def fetch_preview_bytes(url: str) -> bytes:
+    if not _web_url(url):
+        raise ValueError("仅支持 HTTP 和 HTTPS 媒体地址。")
     req = urllib.request.Request(url, headers={
         "User-Agent": USER_AGENT,
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",

@@ -410,3 +410,69 @@ def test_fetch_raw_response_includes_status_headers_body(monkeypatch):
     assert out.startswith("HTTP 200 OK")
     assert "Server: nginx" in out
     assert "hello-raw" in out
+
+
+class Download(io.BytesIO):
+    def __init__(self, data, size):
+        super().__init__(data)
+        self.headers = {"Content-Length": str(size)}
+
+
+def test_download_replaces_only_after_success(monkeypatch, tmp_path):
+    path = tmp_path / "image.jpg"
+    path.write_bytes(b"original")
+    responses = iter([Download(b"short", 10), Download(b"new", 3)])
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout: next(responses))
+    with pytest.raises(OSError):
+        crawler_core.download_file("https://example.com/image.jpg", path)
+    assert path.read_bytes() == b"original"
+    assert crawler_core.download_file("https://example.com/image.jpg", path) == 3
+    assert path.read_bytes() == b"new"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_batch_download_no_clobber(monkeypatch, tmp_path, fallback):
+    path = tmp_path / "asset.png"
+    if fallback:
+        def unsupported(*args):
+            raise OSError("hard links unsupported")
+        monkeypatch.setattr(type(path), "hardlink_to", unsupported)
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout: Download(b"new", 3))
+    crawler_core.download_file("https://example.com/a.png", path, overwrite=False)
+    assert path.read_bytes() == b"new"
+    path.write_bytes(b"other")
+    with pytest.raises(FileExistsError):
+        crawler_core.download_file("https://example.com/a.png", path, overwrite=False)
+    assert path.read_bytes() == b"other"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_exported_page_data_stays_text():
+    result = crawler_core.CrawlResult(
+        requested_url="https://example.com", final_url="https://example.com",
+        status_code=200, reason="OK", content_type="text/html", encoding="utf-8",
+        title="=1+2", description=" +2", headings=[],
+        links=[{"text": "\t@tag", "url": "mailto:info@example.com"}],
+        images=[{"alt": "-1", "src": "file:///image.png"}],
+        videos=[], text="", html_preview="", bytes_read=1, truncated=False, fetched_at="2026-12-29",
+    )
+    cells = [cell for row in csv.reader(io.StringIO(crawler_core.result_to_csv(result))) for cell in row]
+    assert {"'=1+2", "' +2", "'\t@tag", "'-1"} <= set(cells)
+    assert result.title == "=1+2"
+    report = crawler_core.result_to_html(result)
+    assert "mailto:info@example.com" in report and 'href="mailto:' not in report
+    assert 'src="file:' not in report and 'href="file:' not in report
+
+
+def test_filename_keeps_extension_and_avoids_device_names():
+    assert safe_filename_from_url("https://example.com/NUL.jpg") == "_NUL.jpg"
+    name = safe_filename_from_url("https://example.com/" + "a" * 140 + ".mp4")
+    assert len(name) == 120 and name.endswith(".mp4")
+
+
+def test_non_web_media_rejected(tmp_path):
+    with pytest.raises(ValueError):
+        crawler_core.fetch_preview_bytes("file:///image.jpg")
+    with pytest.raises(ValueError):
+        crawler_core.download_file("file:///image.jpg", tmp_path / "copy.jpg")

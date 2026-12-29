@@ -1005,10 +1005,9 @@ class CrawlerApp(tk.Frame):
             )
             self.q.put(("batch_progress", (index, len(urls), path.name)))
             try:
-                download_file(url, path)
+                download_file(url, path, overwrite=False)
                 successes.append(str(path))
             except Exception as err:
-                path.unlink(missing_ok=True)
                 failures.append({"url": url, "error": str(err)})
         self.q.put(("batch_done", (str(directory), successes, failures)))
 

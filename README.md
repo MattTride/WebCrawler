@@ -7,6 +7,14 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
+## 源码版更新
+
+- 下载先写入临时文件。网络中断或接收字节数与服务器声明不符时，保留原文件。批量任务遇到其他程序刚创建的同名文件会跳过并报告冲突。
+- CSV 会给可能被电子表格识别为公式的文本加上单引号。需要原始值时请选择 JSON。
+- HTML 报告仅激活 HTTP 和 HTTPS 链接。查看报告时，远程图片可能向原站发出请求。离线归档可选 JSON。
+
+以下安装包对应已发布的版本。要使用上述改进，请按[快速开始](#快速开始)从源码运行。
+
 ## 下载桌面版
 
 [![Download for macOS](https://img.shields.io/badge/Download-macOS-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/MattTride/WebCrawler/releases/latest/download/WebCrawler-macOS.zip)
